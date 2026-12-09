@@ -93,3 +93,66 @@ test('releases seats when a hold expires', () => {
     assert.equal(manager.getSeats()[2].status, 'AVAILABLE');
     assert.equal(manager.getHold(result.holdId), undefined);
 });
+
+test('confirms a hold and permanently books its seats', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'seathold-'));
+    const bookingsPath = path.join(directory, 'bookings.json');
+
+    try {
+        fs.writeFileSync(bookingsPath, '[]');
+
+        const manager = new HoldManager(createSeats(), bookingsPath);
+        const hold = manager.createHold('user-1', ['A3', 'A4']);
+
+        const booking = manager.confirmHold('user-1', hold.holdId);
+
+        assert.ok(booking.bookingId);
+        assert.equal(manager.getSeats()[2].status, 'BOOKED');
+        assert.equal(manager.getSeats()[3].status, 'BOOKED');
+
+        // Check that the booking survives a manager restart.
+        const newManager = new HoldManager(createSeats(), bookingsPath);
+
+        assert.equal(newManager.getSeats()[2].status, 'BOOKED');
+        assert.equal(newManager.getSeats()[3].status, 'BOOKED');
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+});
+
+test('prevents another user from confirming a hold', () => {
+    const manager = new HoldManager(createSeats());
+    const hold = manager.createHold('user-1', ['A3']);
+
+    assert.throws(
+        () => manager.confirmHold('user-2', hold.holdId),
+        error => error.statusCode === 403
+    );
+});
+
+test('cancels a hold and releases its seats', () => {
+    const manager = new HoldManager(createSeats());
+    const hold = manager.createHold('user-1', ['A3']);
+
+    manager.cancelHold('user-1', hold.holdId);
+
+    assert.equal(manager.getSeats()[2].status, 'AVAILABLE');
+    assert.equal(manager.getHold(hold.holdId), undefined);
+});
+
+test('returns 410 when confirming an expired hold', () => {
+    const manager = new HoldManager(createSeats());
+    const hold = manager.createHold('user-1', ['A3']);
+
+    manager.getHold(hold.holdId).expiresAt = Date.now() - 1;
+    manager.cleanupExpiredHolds();
+
+    assert.throws(
+        () => manager.confirmHold('user-1', hold.holdId),
+        error => error.statusCode === 410
+    );
+});
