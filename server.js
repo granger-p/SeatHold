@@ -1,4 +1,6 @@
+
 const http = require('node:http');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const { loadSeatInventory } = require('./src/inventory');
@@ -8,13 +10,20 @@ const PORT = 3000;
 
 const inventoryPath = path.join(__dirname, 'data', 'seats.json');
 const bookingsPath = path.join(__dirname, 'data', 'bookings.json');
+const publicDirectory = path.join(__dirname, 'public');
+
+const contentTypes = {
+    '.html': 'text/html',
+    '.css': 'text/css',
+    '.js': 'application/javascript'
+};
 
 // Load the supplied seat inventory.
 let inventory;
 
 try {
     inventory = loadSeatInventory(inventoryPath);
-    console.log(`Loaded ${inventory.seats.length} valid seats.`);
+    console.log(`Loaded ${inventory.seats.length} seat positions.`);
 } catch (error) {
     console.error('Could not load seat inventory:', error.message);
     process.exit(1);
@@ -73,6 +82,43 @@ function readRequestBody(request) {
     });
 }
 
+function serveFrontendFile(pathname, response) {
+    const requestedPath = pathname === '/'
+        ? 'index.html'
+        : decodeURIComponent(pathname).slice(1);
+
+    const filePath = path.resolve(publicDirectory, requestedPath);
+
+    // Prevent requests from accessing files outside the public folder.
+    if (!filePath.startsWith(publicDirectory + path.sep)) {
+        return sendJson(response, 403, {
+            error: 'Access denied.'
+        });
+    }
+
+    const contentType = contentTypes[path.extname(filePath)];
+
+    if (!contentType) {
+        return sendJson(response, 404, {
+            error: 'File not found.'
+        });
+    }
+
+    try {
+        const file = fs.readFileSync(filePath);
+
+        response.writeHead(200, {
+            'Content-Type': `${contentType}; charset=utf-8`
+        });
+
+        return response.end(file);
+    } catch {
+        return sendJson(response, 404, {
+            error: 'File not found.'
+        });
+    }
+}
+
 const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host}`);
     const method = request.method;
@@ -87,17 +133,16 @@ const server = http.createServer(async (request, response) => {
             });
         }
 
-        // All hold-related routes require a user ID.
-        const userId = getUserId(request);
-
-        if (!userId) {
-            return sendJson(response, 400, {
-                error: 'Missing or invalid X-User-Id header.'
-            });
-        }
-
         // POST /holds
         if (method === 'POST' && pathname === '/holds') {
+            const userId = getUserId(request);
+
+            if (!userId) {
+                return sendJson(response, 400, {
+                    error: 'Missing or invalid X-User-Id header.'
+                });
+            }
+
             const body = await readRequestBody(request);
 
             if (!body || !Array.isArray(body.seatIds)) {
@@ -115,6 +160,14 @@ const server = http.createServer(async (request, response) => {
         const confirmMatch = pathname.match(/^\/holds\/([^/]+)\/confirm$/);
 
         if (method === 'POST' && confirmMatch) {
+            const userId = getUserId(request);
+
+            if (!userId) {
+                return sendJson(response, 400, {
+                    error: 'Missing or invalid X-User-Id header.'
+                });
+            }
+
             const holdId = decodeURIComponent(confirmMatch[1]);
             const booking = holdManager.confirmHold(userId, holdId);
 
@@ -125,12 +178,25 @@ const server = http.createServer(async (request, response) => {
         const cancelMatch = pathname.match(/^\/holds\/([^/]+)$/);
 
         if (method === 'DELETE' && cancelMatch) {
+            const userId = getUserId(request);
+
+            if (!userId) {
+                return sendJson(response, 400, {
+                    error: 'Missing or invalid X-User-Id header.'
+                });
+            }
+
             const holdId = decodeURIComponent(cancelMatch[1]);
 
             holdManager.cancelHold(userId, holdId);
 
             response.writeHead(204);
             return response.end();
+        }
+
+        // Serve frontend files.
+        if (method === 'GET') {
+            return serveFrontendFile(pathname, response);
         }
 
         return sendJson(response, 404, {

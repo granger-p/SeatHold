@@ -12,19 +12,32 @@ function loadSeatInventory(filePath) {
     }
 
     const seats = [];
-    const usedIds = new Set();
+
+    // Store seats by their correct position.
+    const seatMap = new Map();
+
+    for (const row of VALID_ROWS) {
+        for (let number = 1; number <= SEATS_PER_ROW; number++) {
+            const id = `${row}${number}`;
+
+            seatMap.set(id, {
+                id,
+                row,
+                number,
+                status: 'INVALID',
+                price: 0
+            });
+        }
+    }
 
     for (const rowData of data.rows) {
 
-        // Ignore rows that are not part of the theatre.
         if (!VALID_ROWS.includes(rowData.row)) {
             continue;
         }
 
-        // Convert a valid numeric base price.
         let basePrice = Number(rowData.basePrice);
 
-        // Row D provides its price in paise.
         if (rowData.basePricePaise !== undefined) {
             basePrice = Number(rowData.basePricePaise) / 100;
         }
@@ -39,55 +52,44 @@ function loadSeatInventory(filePath) {
 
         for (const seat of rowData.seats) {
 
-            if (!seat || typeof seat.id !== 'string') {
+            if (!seat) {
                 continue;
             }
 
-            const seatId = seat.id;
+            // Convert seat number strings into numbers.
+            const number = Number(seat.seat);
 
-            // Only accept IDs such as A1, B4 or D8.
-            const match = seatId.match(/^([A-D])([1-8])$/);
-
-            if (!match) {
+            if (
+                !Number.isInteger(number) ||
+                number < 1 ||
+                number > SEATS_PER_ROW
+            ) {
                 continue;
             }
 
-            const row = match[1];
-            const number = Number(match[2]);
+            const row = rowData.row;
+            const expectedId = `${row}${number}`;
 
-            // The seat must belong to its declared row.
-            if (row !== rowData.row) {
+            // Normalize obvious ID formatting mistakes.
+            let seatId = '';
+
+            if (typeof seat.id === 'string') {
+                seatId = seat.id.trim().toUpperCase();
+
+                // Correct IDs such as D-1 to D1.
+                seatId = seatId.replace(/^([A-D])-([1-8])$/, '$1$2');
+            }
+
+            // If the ID is malformed but the declared position
+            // is unambiguous, preserve that position as INVALID.
+            if (!seatId || seatId !== expectedId) {
                 continue;
             }
 
-            // Reject duplicate IDs.
-            if (usedIds.has(seatId)) {
-                continue;
-            }
+            const existingSeat = seatMap.get(expectedId);
 
-            // Seat number must be a valid integer.
-            if (seat.seat !== number) {
-                continue;
-            }
-
-            let status;
-
-            if (seat.status === 'AVAILABLE') {
-                status = 'AVAILABLE';
-            } else if (seat.status === 'SOLD' || seat.status === 'sold') {
-                status = 'BOOKED';
-            } else if (seat.status === 'HOLD') {
-
-                const expiry = Date.parse(seat.holdExpiresAt);
-
-                if (!Number.isFinite(expiry) || expiry <= Date.now()) {
-                    status = 'AVAILABLE';
-                } else {
-                    // We cannot restore an active hold without its owner.
-                    continue;
-                }
-
-            } else {
+            // Do not overwrite an already accepted record.
+            if (existingSeat.status !== 'INVALID' || existingSeat.price !== 0) {
                 continue;
             }
 
@@ -97,15 +99,53 @@ function loadSeatInventory(filePath) {
                 price = basePrice;
             }
 
-            usedIds.add(seatId);
+            let status = 'INVALID';
 
-            seats.push({
-                id: seatId,
+            if (seat.status === 'AVAILABLE') {
+                status = 'AVAILABLE';
+            } else if (seat.status === 'SOLD' || seat.status === 'sold') {
+                status = 'BOOKED';
+            } else if (seat.status === 'HOLD') {
+                const expiry = Date.parse(seat.holdExpiresAt);
+
+                if (Number.isFinite(expiry) && expiry <= Date.now()) {
+                    status = 'AVAILABLE';
+                }
+            }
+
+            seatMap.set(expectedId, {
+                id: expectedId,
                 row,
                 number,
                 status,
                 price
             });
+        }
+    }
+
+    // Return all 32 positions in theatre order.
+    for (const row of VALID_ROWS) {
+        for (let number = 1; number <= SEATS_PER_ROW; number++) {
+            const id = `${row}${number}`;
+            const seat = seatMap.get(id);
+
+            // Missing seats stay INVALID.
+            if (seat.price === 0) {
+                const rowData = data.rows.find(item => item.row === row);
+
+                let basePrice = Number(rowData?.basePrice);
+
+                if (rowData?.basePricePaise !== undefined) {
+                    basePrice = Number(rowData.basePricePaise) / 100;
+                }
+
+                seat.price =
+                    Number.isFinite(basePrice) && basePrice > 0
+                        ? basePrice
+                        : 0;
+            }
+
+            seats.push(seat);
         }
     }
 
