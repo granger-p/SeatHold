@@ -1,0 +1,12 @@
+{
+  "name": "seathold",
+  "version": "1.0.0",
+  "description": "A simple theatre seat booking application",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "private": true
+}
