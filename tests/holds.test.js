@@ -23,7 +23,6 @@ function createSeats() {
 test('creates a hold for available seats', () => {
     const manager = new HoldManager(createSeats());
 
-    // A3 and A4 can be held without leaving a lonely seat.
     const result = manager.createHold('user-1', ['A3', 'A4']);
 
     assert.ok(result.holdId);
@@ -41,7 +40,7 @@ test('rejects a hold when a requested seat is unavailable', () => {
 
     assert.throws(
         () => manager.createHold('user-1', ['A1', 'A2']),
-        /not available/
+        error => error.statusCode === 409
     );
 
     assert.equal(manager.getSeats()[1].status, 'AVAILABLE');
@@ -68,14 +67,53 @@ test('does not allow duplicate seat IDs', () => {
     );
 });
 
-test('does not allow a user to create a second active hold', () => {
+test('allows a user to create multiple active holds', () => {
+    const manager = new HoldManager(createSeats());
+
+    const firstHold = manager.createHold('user-1', ['A3']);
+    const secondHold = manager.createHold('user-1', ['B3']);
+
+    assert.ok(firstHold.holdId);
+    assert.ok(secondHold.holdId);
+    assert.notEqual(firstHold.holdId, secondHold.holdId);
+
+    assert.equal(manager.getHold(firstHold.holdId).userId, 'user-1');
+    assert.equal(manager.getHold(secondHold.holdId).userId, 'user-1');
+});
+
+test('allows a maximum of four active seats across multiple holds', () => {
+    const manager = new HoldManager(createSeats());
+
+    manager.createHold('user-1', ['A3', 'A4']);
+    manager.createHold('user-1', ['B3', 'B4']);
+
+    assert.throws(
+        () => manager.createHold('user-1', ['C3']),
+        /maximum of 4 seats/
+    );
+});
+
+test('allows another hold after one of the existing holds is cancelled', () => {
+    const manager = new HoldManager(createSeats());
+
+    const firstHold = manager.createHold('user-1', ['A3', 'A4']);
+    manager.createHold('user-1', ['B3', 'B4']);
+
+    manager.cancelHold('user-1', firstHold.holdId);
+
+    const thirdHold = manager.createHold('user-1', ['C3', 'C4']);
+
+    assert.ok(thirdHold.holdId);
+});
+
+test('does not allow two users to hold the same seat', () => {
     const manager = new HoldManager(createSeats());
 
     manager.createHold('user-1', ['A3']);
 
     assert.throws(
-        () => manager.createHold('user-1', ['B3']),
-        /already have an active hold/
+        () => manager.createHold('user-2', ['A3']),
+        error => error.statusCode === 409
     );
 });
 
@@ -84,7 +122,6 @@ test('releases seats when a hold expires', () => {
 
     const result = manager.createHold('user-1', ['A3']);
 
-    // Simulate the passage of two minutes.
     const hold = manager.getHold(result.holdId);
     hold.expiresAt = Date.now() - 1;
 
@@ -114,7 +151,6 @@ test('confirms a hold and permanently books its seats', () => {
         assert.equal(manager.getSeats()[2].status, 'BOOKED');
         assert.equal(manager.getSeats()[3].status, 'BOOKED');
 
-        // Check that the booking survives a manager restart.
         const newManager = new HoldManager(createSeats(), bookingsPath);
 
         assert.equal(newManager.getSeats()[2].status, 'BOOKED');
@@ -122,6 +158,19 @@ test('confirms a hold and permanently books its seats', () => {
     } finally {
         fs.rmSync(directory, { recursive: true, force: true });
     }
+});
+
+test('confirming one hold does not affect another active hold', () => {
+    const manager = new HoldManager(createSeats());
+
+    const firstHold = manager.createHold('user-1', ['A3']);
+    const secondHold = manager.createHold('user-1', ['B3']);
+
+    manager.confirmHold('user-1', firstHold.holdId);
+
+    assert.equal(manager.getSeats()[2].status, 'BOOKED');
+    assert.equal(manager.getSeats()[10].status, 'HELD');
+    assert.ok(manager.getHold(secondHold.holdId));
 });
 
 test('prevents another user from confirming a hold', () => {
