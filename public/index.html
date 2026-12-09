@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SeatHold | Book Your Experience</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="navbar">
+        <div class="brand">
+            <div class="brand-icon">S</div>
+            <span>Seat<span class="brand-highlight">Hold</span></span>
+        </div>
+
+        <div class="nav-right">
+            <span class="live-indicator"></span>
+            <span class="live-text">Live availability</span>
+        </div>
+    </header>
+
+    <main class="main-container">
+
+        <section class="welcome-section">
+            <div>
+                <p class="eyebrow">YOUR NEXT EXPERIENCE</p>
+                <h1>Find your perfect <span>seat.</span></h1>
+                <p class="subtitle">
+                    Choose your seats, secure your booking, and enjoy the show.
+                </p>
+            </div>
+
+            <div class="venue-card">
+                <span class="venue-label">NOW SHOWING AT</span>
+                <h3>Rangmanch Studio Theatre</h3>
+                <span class="venue-detail">32 seats · 4 rows</span>
+            </div>
+        </section>
+
+        <section class="booking-layout">
+
+            <div class="theatre-panel">
+
+                <div class="panel-heading">
+                    <div>
+                        <h2>Select your seats</h2>
+                        <p>Choose up to 4 seats across your active holds.</p>
+                    </div>
+
+                    <div class="seat-limit">MAX 4 SEATS</div>
+                </div>
+
+                <div class="screen-container">
+                    <div class="screen"></div>
+                    <span>SCREEN THIS WAY</span>
+                </div>
+
+                <div class="seat-grid-container">
+                    <div class="row-labels">
+                        <span>A</span>
+                        <span>B</span>
+                        <span>C</span>
+                        <span>D</span>
+                    </div>
+
+                    <div id="seatGrid" class="seat-grid"></div>
+                </div>
+
+                <div class="legend">
+                    <div class="legend-item">
+                        <span class="legend-seat available"></span>
+                        Available
+                    </div>
+
+                    <div class="legend-item">
+                        <span class="legend-seat selected"></span>
+                        Selected
+                    </div>
+
+                    <div class="legend-item">
+                        <span class="legend-seat held"></span>
+                        Held
+                    </div>
+
+                    <div class="legend-item">
+                        <span class="legend-seat booked"></span>
+                        Booked
+                    </div>
+                </div>
+
+                <div id="message" class="message hidden"></div>
+
+            </div>
+
+            <aside class="summary-panel">
+
+                <div class="summary-heading">
+                    <div>
+                        <p class="eyebrow">YOUR BOOKING</p>
+                        <h2>Order summary</h2>
+                    </div>
+                    <div class="ticket-icon">▤</div>
+                </div>
+
+                <div class="summary-content">
+
+                    <div class="summary-row">
+                        <span>Held + selected seats</span>
+                        <strong id="selectedCount">0 / 4</strong>
+                    </div>
+
+                    <div id="selectedSeats" class="selected-seats">
+                        <span class="empty-selection">No seats selected yet</span>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <div class="summary-row">
+                        <span>Price per seat</span>
+                        <strong id="pricePerSeat">—</strong>
+                    </div>
+
+                    <div class="total-row">
+                        <span>Total amount</span>
+                        <strong id="totalPrice">₹0</strong>
+                    </div>
+
+                    <button id="holdButton" class="primary-button" disabled>
+                        Hold selected seats
+                    </button>
+
+                    <section id="activeHoldsContainer" class="active-holds-section hidden">
+                        <div class="divider"></div>
+
+                        <h3>Your active holds</h3>
+
+                        <div id="activeHoldsList"></div>
+                    </section>
+
+                    <p class="security-note">
+                        Each hold secures your seats for 2 minutes.
+                        You can have up to 4 seats held at a time.
+                    </p>
+
+                </div>
+            </aside>
+
+        </section>
+
+        <footer class="footer">
+            <span>SeatHold</span>
+            <span>A simpler way to book your experience.</span>
+        </footer>
+
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
